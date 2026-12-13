@@ -19,6 +19,9 @@ public class Document {
     
     @Column(length = 255)
     private String filePath;
+
+    @Column(length = 255)
+    private String fileName;
     
     private LocalDateTime uploadedOn;
     

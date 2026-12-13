@@ -85,10 +85,11 @@
                             <h3>Employee Login Access</h3>
                         </div>
                         <p style="color:var(--text-muted);margin-bottom:16px;font-size:0.9rem">
-                            Enable login for an employee. Their username will be <strong>EMP###</strong> and
-                            their initial password will be their hire date in <strong>YYYY-MM-DD</strong> format.
-                            They must change it on first login.
+                            Enable an employee account, then share the displayed username and temporary password with the employee.
+                            They will choose a new password at first sign-in.
                         </p>
+                        <p id="employeeCredentials" role="status" hidden></p>
+                        <button id="dismissEmployeeCredentials" class="btn-secondary" onclick="dismissEmployeeCredentials()" hidden>Clear credentials</button>
                         <div id="employeeAccountList"><p style="color:var(--text-muted)">Loading...</p></div>
                     </div>
                 </div>

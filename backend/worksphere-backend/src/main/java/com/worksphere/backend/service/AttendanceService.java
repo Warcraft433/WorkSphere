@@ -4,12 +4,16 @@ import com.worksphere.backend.entity.Attendance;
 import com.worksphere.backend.entity.Employee;
 import com.worksphere.backend.repository.AttendanceRepository;
 import com.worksphere.backend.repository.EmployeeRepository;
+import com.worksphere.backend.security.WorkSpherePrincipal;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.annotation.Transactional;
+import java.time.LocalDateTime;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
-import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 
@@ -21,27 +25,28 @@ public class AttendanceService {
     private final EmployeeRepository employeeRepository;
     private final ActivityLogService activityLogService;
 
-    public List<Attendance> findAll() { return repository.findAll(); }
+    public List<Attendance> findAll(WorkSpherePrincipal principal) {
+        if (!principal.isEmployee()) {
+            return repository.findAll();
+        }
+        return principal.getEmployeeId() == null ? List.of() : repository.findByEmployeeId(principal.getEmployeeId());
+    }
 
-    public Attendance clockIn(Long employeeId) {
-        LocalDate today = LocalDate.now();
+    @Transactional
+    public Attendance clockIn(Long employeeId, WorkSpherePrincipal principal) {
+        requireEmployeeAccess(principal, employeeId);
+        Employee emp = employeeRepository.findForUpdate(employeeId)
+                .orElseThrow(() -> new IllegalArgumentException("Employee not found"));
 
-        // Use proper query instead of full table scan
-        List<Attendance> todayRecords = repository.findByEmployeeIdAndWorkDate(employeeId, today);
-        if (!todayRecords.isEmpty()) {
-            Attendance existing = todayRecords.get(todayRecords.size() - 1);
-            if (existing.getCheckOut() == null) {
-                throw new IllegalStateException("Already clocked in. Please clock out first.");
-            }
+        if (repository.existsByEmployeeIdAndCheckOutIsNull(employeeId)) {
+            throw new IllegalStateException("Already clocked in. Please clock out first.");
         }
 
-        Employee emp = employeeRepository.findById(employeeId)
-            .orElseThrow(() -> new IllegalArgumentException("Employee not found"));
-
+        LocalDateTime now = LocalDateTime.now();
         Attendance attendance = new Attendance();
         attendance.setEmployee(emp);
-        attendance.setWorkDate(today);
-        attendance.setCheckIn(LocalTime.now());
+        attendance.setWorkDate(now.toLocalDate());
+        attendance.setCheckIn(now.toLocalTime());
         attendance.setStatus(Attendance.Status.PRESENT);
 
         Attendance saved = repository.save(attendance);
@@ -58,18 +63,21 @@ public class AttendanceService {
         return saved;
     }
 
-    public Attendance clockOut(Long attendanceId) {
-        Attendance attendance = repository.findById(attendanceId)
+    @Transactional
+    public Attendance clockOut(Long attendanceId, WorkSpherePrincipal principal) {
+        Attendance attendance = repository.findForUpdate(attendanceId)
             .orElseThrow(() -> new IllegalArgumentException("Attendance record not found"));
 
+        requireEmployeeAccess(principal, attendance.getEmployee() == null ? null : attendance.getEmployee().getId());
         if (attendance.getCheckOut() != null) {
             throw new IllegalStateException("Already clocked out.");
         }
 
-        LocalTime out = LocalTime.now();
+        LocalDateTime now = LocalDateTime.now();
+        LocalTime out = now.toLocalTime();
         attendance.setCheckOut(out);
 
-        long hours = Duration.between(attendance.getCheckIn(), out).toHours();
+        long hours = Duration.between(attendance.getWorkDate().atTime(attendance.getCheckIn()), now).toHours();
         attendance.setStatus(hours < 6 ? Attendance.Status.HALF_DAY : Attendance.Status.PRESENT);
 
         Attendance saved = repository.save(attendance);
@@ -87,6 +95,12 @@ public class AttendanceService {
         );
 
         return saved;
+    }
+
+    private void requireEmployeeAccess(WorkSpherePrincipal principal, Long employeeId) {
+        if (principal.isEmployee() && (employeeId == null || !Objects.equals(principal.getEmployeeId(), employeeId))) {
+            throw new AccessDeniedException("You can manage only your own attendance.");
+        }
     }
 
     private String getActor() {

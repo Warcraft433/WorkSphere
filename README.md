@@ -1,54 +1,48 @@
-# WorkSphere - Employment Management System
+# WorkSphere ERP
 
-![Java 21](https://img.shields.io/badge/Java-21-orange?style=for-the-badge&logo=openjdk)
-![Spring Boot 3](https://img.shields.io/badge/Spring%20Boot-3.x-brightgreen?style=for-the-badge&logo=springboot)
-![MySQL](https://img.shields.io/badge/MySQL-8.0-blue?style=for-the-badge&logo=mysql)
-![Vanilla JS](https://img.shields.io/badge/Vanilla_JS-ES6+-yellow?style=for-the-badge&logo=javascript)
+WorkSphere is a Java 21 and Spring Boot 4 application for managing employee records, departments, leave, attendance, and payroll. The REST API uses Spring Security and Spring Data JPA. A vanilla JavaScript frontend connects to the API.
 
-WorkSphere is a comprehensive, production-ready Employment Management System. It features a secure RESTful API built on Spring Boot 3, and a sleek, dynamic frontend constructed entirely with Vanilla HTML, CSS, and JavaScript.
+## HR workflows
 
-## 🚀 Key Features
+| Module | Business operations | API |
+| --- | --- | --- |
+| Employees | Maintain employee records and browse the directory with server-side pagination | `/api/employees` |
+| Departments | Maintain departments and locations | `/api/departments` |
+| Leave | Submit, approve, or reject requests. Approval checks for overlapping approved dates. | `/api/leaverequests` |
+| Attendance | Clock in and out, prevent duplicate active shifts, and record attendance status based on hours worked | `/api/attendances` |
+| Payroll | Generate payroll entries using basic pay, allowances, and deductions | `/api/payrolls` |
 
-*   **Stateless JWT Security:** Fully stateless authentication pipeline using JSON Web Tokens.
-*   **Role-Based Access Control (RBAC):** UI elements and REST endpoints are dynamically restricted based on user roles (`ADMIN`, `EMPLOYEE`, `HR`).
-*   **Complete HR Modules:** Manage Employees, Departments, Leaves, Payroll, and Attendance Tracking.
-*   **Secure File Uploads:** Supports `multipart/form-data` uploads for storing critical employee documents (contracts, IDs).
-*   **CSV Report Generation:** Streams raw binary data allowing admins to download employee analytics directly as CSV files using `OpenCSV`.
-*   **Backend Pagination:** Implemented Spring Data JPA `Pageable` interfaces to efficiently load and display large datasets dynamically.
+## Access control
 
-## 🛠️ How to Run Locally
+The API authenticates requests with stateless JWTs and evaluates permissions against the current account on each request.
 
-### 1. Database Setup
-Ensure you have MySQL installed and running locally on port `3306`.
-No manual database creation or schema scripting is required! Spring Boot will automatically create the `worksphere_db` database and all relational tables for you on boot.
+- **Admin** manages all modules and user accounts. Department and payroll deletion are admin-only.
+- **HR** can work across the HR modules. Admin and authorized sub-admin accounts can delete employee records.
+- **Sub-admin** can use the modules assigned by an admin. Permission changes apply on the next API request.
+- **Employee** can clock in and out and submit leave for their own employee record. Staff with leave access review requests.
 
-### 2. Start the Backend
-Navigate to the backend directory and run the Maven application:
-```bash
+Create an employee record before enabling its login from **User Management**. Enable or reset login to generate a temporary password. The account must change it at first sign-in to unlock its assigned modules.
+
+## Documents and CSV exports
+
+- **Documents** accepts multipart uploads up to 10 MB. It stores files on disk under generated names and saves the employee link, original filename, uploader, document type, and upload time in the database. The API supports authenticated downloads and deletion.
+- **Reports** exports employee records through `GET /api/reports/employees/export`. OpenCSV writes UTF-8 rows to the response while the database is read in batches of 500. Spreadsheet formula prefixes in text fields are escaped.
+
+## Run locally
+
+From the repository root, start the API with Java 21 and Maven:
+
+```sh
 cd backend/worksphere-backend
 mvn spring-boot:run
 ```
-*Note: On the first successful boot, the `DataSeeder` class will automatically generate an Admin account and 5 random employees into the database.*
 
-### 3. Start the Frontend
-There is no complex Node.js build step! Simply open the project folder in VS Code, right-click `frontend/worksphere-frontend/login.html`, and select **Open with Live Server**.
+Open `frontend/worksphere-frontend/login.html` in a browser or serve that directory from localhost. The frontend uses the API on port 8080. The local demo starts with an H2 in-memory database and seeds departments and an admin account. Sign in with `admin` and `admin123`, then add employee records from the dashboard.
 
-Alternatively, you can just double-click `login.html` in your File Explorer to open it natively in your browser.
+Run the backend tests from `backend/worksphere-backend` with `mvn test`.
 
-## 🔑 Default Login Credentials
-Use the following credentials to access the Admin Dashboard:
-*   **Username:** `admin`
-*   **Password:** `admin123`
+## Deployment configuration
 
-## ☁️ Deployment Guide
+Set `WORKSPHERE_ADMIN_PASSWORD` before the first startup against an empty database to choose the seeded admin password. Set `JWT_SECRET` to a shared random secret of at least 32 bytes if tokens must survive a restart or work across backend instances. The backend generates a signing key in memory when this value is absent.
 
-### Backend (Render / Railway)
-1. Provision a free MySQL database on a cloud provider like Railway or PlanetScale.
-2. In `src/main/resources/application.properties`, update `spring.datasource.url`, `username`, and `password` to point to your new cloud database.
-3. In `SecurityConfig.java`, update the CORS `.setAllowedOrigins(...)` from `*` to your exact frontend domain (e.g., `https://worksphere.netlify.app`).
-4. Connect your GitHub repository to Render/Railway and deploy. The provided `pom.xml` handles the rest!
-
-### Frontend (Netlify / Vercel)
-1. Open `frontend/worksphere-frontend/script.js`.
-2. The `API_BASE_URL` is already configured to switch dynamically. Just replace the placeholder string with your new Render/Railway backend URL!
-3. Drag and drop the `frontend/worksphere-frontend` folder into Netlify for an instant, free deployment!
+For persistent data, configure a persistent database and mount a persistent directory at the path set by `WORKSPHERE_DOCUMENTS_DIRECTORY`. Its default is `uploads/` relative to the backend working directory. For a hosted frontend, set its backend URL in `frontend/worksphere-frontend/script.js` and configure the allowed frontend origin in `SecurityConfig.java`.

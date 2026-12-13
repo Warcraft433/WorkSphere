@@ -30,3 +30,5 @@ ehthumbs.db
 # Environment variables
 .env
 application-prod.properties
+# Locally stored employee documents
+uploads/

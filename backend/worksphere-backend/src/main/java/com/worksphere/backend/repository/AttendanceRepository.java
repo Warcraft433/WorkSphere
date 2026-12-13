@@ -9,15 +9,19 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 
 @Repository
 public interface AttendanceRepository extends JpaRepository<Attendance, Long> {
 
     List<Attendance> findByWorkDate(LocalDate workDate);
 
-    @Query("SELECT a FROM Attendance a WHERE a.employee.id = :empId AND a.workDate = :date")
-    List<Attendance> findByEmployeeIdAndWorkDate(@Param("empId") Long empId, @Param("date") LocalDate date);
+    List<Attendance> findByEmployeeId(Long employeeId);
 
-    @Query("SELECT a FROM Attendance a WHERE a.employee.id = :empId AND a.checkOut IS NULL ORDER BY a.workDate DESC")
-    Optional<Attendance> findActiveClockIn(@Param("empId") Long empId);
+    boolean existsByEmployeeIdAndCheckOutIsNull(Long employeeId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT a FROM Attendance a WHERE a.id = :id")
+    Optional<Attendance> findForUpdate(@Param("id") Long id);
 }

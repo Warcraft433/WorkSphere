@@ -1,6 +1,12 @@
 package com.worksphere.backend.controller;
 import com.worksphere.backend.entity.Employee;
 import com.worksphere.backend.service.EmployeeService;
+import com.worksphere.backend.service.EmployeeService.EmployeeOption;
+import com.worksphere.backend.security.WorkSpherePrincipal;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.data.domain.Sort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.data.domain.Page;
@@ -18,7 +24,15 @@ public class EmployeeController {
     public Page<Employee> getAll(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size) { 
-        return service.findAll(PageRequest.of(page, size)); 
+        if (page < 0 || size < 1 || size > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Page must be non-negative and size must be between 1 and 100.");
+        }
+        return service.findAll(PageRequest.of(page, size, Sort.by("id")));
+    }
+
+    @GetMapping("/options")
+    public List<EmployeeOption> getOptions(@AuthenticationPrincipal WorkSpherePrincipal principal) {
+        return service.getOptions(principal);
     }
 
     @GetMapping("/{id}")

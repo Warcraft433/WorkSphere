@@ -13,7 +13,4 @@ WORKDIR /app
 COPY --from=build /app/target/worksphere-backend-0.0.1-SNAPSHOT.jar app.jar
 EXPOSE 8080
 
-# Environment variables to override
-ENV JWT_SECRET=YOUR_VERY_SECURE_SECRET_KEY_FOR_PROD_123
-
 ENTRYPOINT ["java", "-jar", "app.jar"]

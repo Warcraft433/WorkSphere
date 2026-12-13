@@ -1,4 +1,5 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    if (!await workspaceAccess) return;
     loadLeaves();
     loadEmployeesForDropdown();
 
@@ -29,15 +30,15 @@ async function loadLeaves() {
             const tr = document.createElement('tr');
             tr.innerHTML = `
                 <td>LR${String(leave.id).padStart(3, '0')}</td>
-                <td><strong>${empName}</strong></td>
-                <td>${leave.leaveType}</td>
+                <td><strong>${escapeText(empName)}</strong></td>
+                <td>${escapeText(leave.leaveType)}</td>
                 <td>${leave.startDate}</td>
                 <td>${leave.endDate}</td>
-                <td>${leave.reason || '-'}</td>
+                <td>${escapeText(leave.reason || '-')}</td>
                 <td><span class="badge ${statusClass}">${leave.status}</span></td>
                 <td>
-                    <button class="action-btn text-success" title="Approve" onclick="updateStatus(${leave.id}, 'APPROVED')"><i class="fa-solid fa-check"></i></button>
-                    <button class="action-btn text-danger" title="Reject" onclick="updateStatus(${leave.id}, 'REJECTED')"><i class="fa-solid fa-xmark"></i></button>
+                    ${getCurrentRole() === 'EMPLOYEE' ? '–' : `<button class="action-btn text-success" title="Approve" onclick="updateStatus(${leave.id}, 'APPROVED')"><i class="fa-solid fa-check"></i></button>
+                    <button class="action-btn text-danger" title="Reject" onclick="updateStatus(${leave.id}, 'REJECTED')"><i class="fa-solid fa-xmark"></i></button>`}
                 </td>
             `;
             tbody.appendChild(tr);
@@ -50,11 +51,10 @@ async function loadLeaves() {
 
 async function loadEmployeesForDropdown() {
     try {
-        const response = await fetchWithAuth('/employees');
+        const response = await fetchWithAuth('/employees/options');
         if (!response) return;
         
-        const data = await response.json();
-        const employees = Array.isArray(data) ? data : (data.content || []);
+        const employees = await response.json();
         const select = document.getElementById('leaveEmployee');
         
         employees.forEach(emp => {
@@ -91,17 +91,10 @@ async function handleApplyLeave(e) {
             body: JSON.stringify(newLeave)
         });
 
-        if (!response.ok) {
-            const data = await response.json().catch(() => null);
-            let errMsg = "Failed to submit leave request.";
-            if (data && data.message) errMsg = data.message;
-            else if (data && data.error) errMsg = data.error;
-            else {
-                // Read text if not json
-                const text = await response.text().catch(()=>"");
-                if (text) errMsg = text;
-            }
-            throw new Error(errMsg);
+        if (!response?.ok) {
+            if (response?.status === 409) throw new Error('Leave dates overlap with an already approved leave.');
+            if (response?.status === 400) throw new Error('Choose an employee and a valid leave date range.');
+            throw new Error('Failed to submit leave request.');
         }
 
         showToast("Leave requested successfully!", "success");
@@ -109,16 +102,7 @@ async function handleApplyLeave(e) {
         document.getElementById('leaveForm').reset();
         loadLeaves();
     } catch (error) {
-        // Here we handle the Date Overlap IllegalArgumentException from backend!
-        let msg = error.message;
-        // Sometimes backend throws 500 with stack trace string in message, we can sanitize it
-        if(msg.includes("IllegalArgumentException")) {
-            msg = msg.split("IllegalArgumentException:")[1].split('"')[0].trim();
-        } else if (msg.includes("overlap")) {
-            msg = "Leave dates overlap with an already approved leave.";
-        }
-        
-        errorDiv.textContent = msg;
+        errorDiv.textContent = error.message;
         errorDiv.style.display = 'block';
     } finally {
         btn.disabled = false;
@@ -143,6 +127,7 @@ async function updateStatus(id, newStatus) {
             body: JSON.stringify(leave)
         });
         
+        if (putRes.status === 409) throw new Error('Leave dates overlap with an already approved leave.');
         if (!putRes.ok) throw new Error("Failed to update status");
         
         showToast(`Leave marked as ${newStatus}`, "success");

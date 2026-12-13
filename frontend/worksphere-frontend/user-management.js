@@ -1,6 +1,7 @@
 const ALL_MODULES = ['Dashboard', 'Employees', 'Departments', 'Attendance', 'Leaves', 'Payroll', 'Reports', 'Documents'];
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    if (!await workspaceAccess) return;
     // Guard: Admin-only page
     const role = getCurrentRole();
     if (role !== 'ADMIN') {
@@ -167,10 +168,8 @@ async function loadEmployeesForAccess() {
         const employees = Array.isArray(empData) ? empData : (empData.content || []);
         const users = await userRes.json();
 
-        // Map employee IDs that already have accounts
-        const enabledEmpIds = new Set(users
-            .filter(u => u.employeeId != null)
-            .map(u => u.employeeId));
+        const enabledEmpIds = new Set(users.filter(user => user.status && user.employeeId != null)
+            .map(user => user.employeeId));
 
         if (employees.length === 0) {
             container.innerHTML = '<p style="color:var(--text-muted)">No employees found.</p>';
@@ -200,7 +199,7 @@ async function loadEmployeesForAccess() {
                                 <td><span class="badge ${hasAccount ? 'badge-success' : 'badge-warning'}">${hasAccount ? 'Enabled' : 'Not Enabled'}</span></td>
                                 <td>
                                     <button class="btn-secondary" onclick="enableEmployeeLogin(${emp.id}, this)"
-                                        style="padding:6px 12px;font-size:0.82rem;color:var(--primary-color)" ${!emp.hireDate ? 'disabled title="No hire date set"' : ''}>
+                                        style="padding:6px 12px;font-size:0.82rem;color:var(--primary-color)">
                                         <i class="fa-solid fa-key"></i> ${hasAccount ? 'Reset Password' : 'Enable Login'}
                                     </button>
                                 </td>
@@ -215,6 +214,7 @@ async function loadEmployeesForAccess() {
 }
 
 async function enableEmployeeLogin(empId, btn) {
+    dismissEmployeeCredentials();
     btn.disabled = true;
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i>';
     try {
@@ -222,12 +222,22 @@ async function enableEmployeeLogin(empId, btn) {
         if (!res) return;
         if (!res.ok) throw new Error(await res.text());
         const data = await res.json();
-        showToast(`Login enabled! Username: ${data.username}. Initial password = hire date.`, 'success');
+        const credentials = document.getElementById('employeeCredentials');
+        credentials.textContent = `Username: ${data.username} | Temporary password: ${data.temporaryPassword}`;
+        credentials.hidden = false;
+        document.getElementById('dismissEmployeeCredentials').hidden = false;
         loadEmployeesForAccess();
     } catch (e) {
         showToast('Error: ' + e.message, 'error');
         btn.disabled = false;
     }
+}
+
+function dismissEmployeeCredentials() {
+    const credentials = document.getElementById('employeeCredentials');
+    credentials.textContent = '';
+    credentials.hidden = true;
+    document.getElementById('dismissEmployeeCredentials').hidden = true;
 }
 
 async function toggleUserStatus(userId, currentStatus) {

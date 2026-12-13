@@ -1,4 +1,5 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    if (!await workspaceAccess) return;
     loadDocuments();
     loadEmployeesForDocs();
 
@@ -31,19 +32,15 @@ async function loadDocuments() {
             const empName = doc.employee ? `${doc.employee.firstName} ${doc.employee.lastName}` : 'Unknown';
             const uploadedDate = doc.uploadedOn ? dateFormatter.format(new Date(doc.uploadedOn)) : 'N/A';
             
-            // Just display the file name rather than the full raw path
-            let fileName = doc.filePath || 'Unknown';
-            if(fileName.includes('\\')) fileName = fileName.split('\\').pop();
-            if(fileName.includes('/')) fileName = fileName.split('/').pop();
-            
             const tr = document.createElement('tr');
             tr.innerHTML = `
                 <td>DOC${String(doc.id).padStart(3, '0')}</td>
-                <td><strong>${empName}</strong></td>
-                <td><span class="badge badge-warning">${doc.docType}</span></td>
-                <td style="color: var(--primary-color); font-weight: 500;"><i class="fa-regular fa-file-pdf"></i> ${fileName}</td>
+                <td><strong>${escapeText(empName)}</strong></td>
+                <td><span class="badge badge-warning">${escapeText(doc.docType)}</span></td>
+                <td style="color: var(--primary-color); font-weight: 500;"><i class="fa-regular fa-file-pdf"></i> ${escapeText(doc.fileName || "Unknown")}</td>
                 <td style="color: var(--text-muted); font-size: 0.85rem;">${uploadedDate}</td>
                 <td>
+                    <button class="action-btn" title="Download" aria-label="Download document" onclick="downloadDocument(${doc.id})"><i class="fa-solid fa-download"></i></button>
                     <button class="action-btn text-danger" title="Delete" onclick="deleteDocument(${doc.id})"><i class="fa-solid fa-trash"></i></button>
                 </td>
             `;
@@ -57,11 +54,10 @@ async function loadDocuments() {
 
 async function loadEmployeesForDocs() {
     try {
-        const response = await fetchWithAuth('/employees');
+        const response = await fetchWithAuth('/employees/options');
         if (!response) return;
         
-        const data = await response.json();
-        const employees = Array.isArray(data) ? data : (data.content || []);
+        const employees = await response.json();
         const select = document.getElementById('docEmployee');
         
         employees.forEach(emp => {
@@ -87,28 +83,25 @@ async function handleUploadDocument(e) {
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Uploading...';
     errorDiv.style.display = 'none';
 
-    // 1. Build the metadata JSON
     const metaData = {
         employee: { id: parseInt(document.getElementById('docEmployee').value) },
         docType: document.getElementById('docType').value
     };
 
-    // 2. Build the FormData (multipart/form-data)
     const formData = new FormData();
     formData.append("file", fileInput.files[0]);
     formData.append("meta", JSON.stringify(metaData));
 
     try {
-        // Notice we do NOT manually set 'Content-Type' headers! 
-        // Our fetchWithAuth wrapper detects FormData and deletes Content-Type so the browser sets the boundary automatically.
         const response = await fetchWithAuth('/documents/upload', {
             method: 'POST',
             body: formData
         });
 
-        if (!response.ok) {
-            const text = await response.text();
-            throw new Error(text || "Failed to upload document.");
+        if (!response?.ok) {
+            if (response?.status === 413) throw new Error('Choose a file no larger than 10 MB.');
+            if (response?.status === 400) throw new Error('Choose a valid employee, document type, and file.');
+            throw new Error('Failed to upload document.');
         }
 
         showToast("File uploaded successfully!", "success");
@@ -124,8 +117,17 @@ async function handleUploadDocument(e) {
     }
 }
 
+async function downloadDocument(id) {
+    try {
+        const response = await fetchWithAuth(`/documents/${id}/download`);
+        await downloadFile(response, 'document');
+    } catch (error) {
+        showToast(error.message, 'error');
+    }
+}
+
 async function deleteDocument(id) {
-    if(!confirm("Are you sure you want to delete this document record?")) return;
+    if(!confirm("Are you sure you want to delete this document?")) return;
     
     try {
         const response = await fetchWithAuth(`/documents/${id}`, { method: 'DELETE' });

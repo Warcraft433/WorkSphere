@@ -6,17 +6,10 @@ import com.worksphere.backend.repository.DepartmentRepository;
 import com.worksphere.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.CommandLineRunner;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
 
-/**
- * DataSeeder runs on startup.
- * ONLY creates the default admin account and core departments if they don't already exist.
- * It DOES NOT generate random employees, payroll, or attendance records.
- *
- * To create sample/test data, use the development seed endpoint:
- *   POST /api/dev/seed  (only available in dev profile)
- */
 @Component
 @RequiredArgsConstructor
 public class DataSeeder implements CommandLineRunner {
@@ -25,18 +18,21 @@ public class DataSeeder implements CommandLineRunner {
     private final DepartmentRepository departmentRepository;
     private final PasswordEncoder passwordEncoder;
 
+    @Value("${worksphere.admin.password:admin123}")
+    private String initialAdminPassword;
+
     @Override
     public void run(String... args) {
         // 1. Ensure the default admin account exists
         if (userRepository.findByUsername("admin") == null) {
             User admin = new User();
             admin.setUsername("admin");
-            admin.setPassword(passwordEncoder.encode("admin123"));
+            admin.setPassword(passwordEncoder.encode(initialAdminPassword));
             admin.setRole(User.Role.ADMIN);
             admin.setStatus(true);
             admin.setMustChangePassword(false);
             userRepository.save(admin);
-            System.out.println("[WorkSphere] Default Admin account created. Login: admin / admin123");
+            System.out.println("[WorkSphere] Admin account created.");
         }
 
         // 2. Create core departments if none exist

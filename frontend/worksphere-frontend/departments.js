@@ -1,4 +1,5 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    if (!await workspaceAccess) return;
     loadDepartments();
     
     document.getElementById('deptForm').addEventListener('submit', async (e) => {
@@ -37,7 +38,7 @@ async function loadDepartments() {
                 <td><i class="fa-solid fa-location-dot" style="color: var(--text-muted);"></i> ${dept.location}</td>
                 <td>
                     <button class="action-btn edit-btn" onclick='openDeptModal(${JSON.stringify(dept)})' title="Edit"><i class="fa-solid fa-pen"></i></button>
-                    <button class="action-btn delete-btn" onclick="deleteDepartment(${dept.id})" title="Delete"><i class="fa-solid fa-trash"></i></button>
+                    ${getCurrentRole() === 'ADMIN' ? `<button class="action-btn delete-btn" onclick="deleteDepartment(${dept.id})" title="Delete"><i class="fa-solid fa-trash"></i></button>` : ''}
                 </td>
             `;
             tbody.appendChild(tr);

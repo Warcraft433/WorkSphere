@@ -37,7 +37,7 @@ async function handleLogin(event) {
 
         const data = await response.json();
         localStorage.setItem('jwt_token', data.token);
-        window.location.href = 'index.html';
+        window.location.href = landingPage(data);
     } catch (error) {
         if (errDiv) {
             errDiv.textContent = 'Login failed: ' + error.message;
@@ -117,27 +117,74 @@ function getCurrentRole() {
 }
 
 // ---- RBAC ----
-function applyRoleBasedAccess() {
-    const role = getCurrentRole();
-    if (!role) return;
+const modulePages = {
+    Dashboard: 'index.html',
+    Employees: 'employees.html',
+    Departments: 'departments.html',
+    Attendance: 'attendance.html',
+    Leaves: 'leaves.html',
+    Payroll: 'payroll.html',
+    Reports: 'reports.html',
+    Documents: 'documents.html'
+};
 
-    const isEmployee = role === 'EMPLOYEE';
-    const isAdmin = role === 'ADMIN';
+const pageFile = window.location.pathname.split('/').pop() || 'index.html';
 
-    if (isEmployee) {
-        // Employees can't see Admin-only nav items
+function landingPage(access) {
+    if (access.passwordChangeRequired) return 'settings.html';
+    return Object.entries(modulePages).find(([module]) => access.modules.includes(module))?.[1] || 'settings.html';
+}
+
+async function loadWorkspaceAccess() {
+    if (pageFile === 'login.html') return null;
+    try {
+        const response = await fetchWithAuth('/users/me/access');
+        if (!response?.ok) return null;
+        const access = await response.json();
+        const visiblePages = new Set(['settings.html']);
+        if (!access.passwordChangeRequired) {
+            access.modules.forEach(module => visiblePages.add(modulePages[module]));
+            if (getCurrentRole() === 'ADMIN') visiblePages.add('user-management.html');
+        }
+        if (!visiblePages.has(pageFile)) {
+            window.location.replace(landingPage(access));
+            return null;
+        }
         document.querySelectorAll('.nav-item').forEach(link => {
-            const text = link.textContent.trim();
-            if (['Payroll', 'Departments', 'User Management'].includes(text)) {
-                link.style.display = 'none';
-            }
+            if (!visiblePages.has(link.getAttribute('href'))) link.style.display = 'none';
         });
+        if (access.passwordChangeRequired) {
+            const message = document.getElementById('passwordChangeNotice');
+            if (message) message.hidden = false;
+        }
+        return access;
+    } catch (error) {
+        console.error('Could not load account permissions:', error);
+        return null;
     }
+}
 
-    // Hide User Management from non-admins
-    if (!isAdmin) {
-        document.querySelectorAll('.admin-only').forEach(el => el.style.display = 'none');
-    }
+const workspaceAccess = loadWorkspaceAccess();
+
+async function downloadFile(response, defaultName) {
+    if (!response?.ok) throw new Error('The download could not be started.');
+    const disposition = response.headers.get('Content-Disposition') || '';
+    const encodedName = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+    const plainName = /filename="([^"]+)"/i.exec(disposition)?.[1];
+    const link = document.createElement('a');
+    link.download = encodedName ? decodeURIComponent(encodedName) : (plainName || defaultName);
+    const url = URL.createObjectURL(await response.blob());
+    link.href = url;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function escapeText(value) {
+    const span = document.createElement('span');
+    span.textContent = value ?? '';
+    return span.innerHTML;
 }
 
 // ---- THEME ----
@@ -254,7 +301,6 @@ function initSidebar() {
 
 // ---- INIT ----
 document.addEventListener('DOMContentLoaded', () => {
-    applyRoleBasedAccess();
     setupProfileDropdown();
     initThemeButton();
     initSidebar();

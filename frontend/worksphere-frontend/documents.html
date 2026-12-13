@@ -122,7 +122,8 @@
                     <div class="form-row">
                         <div class="input-group-modal">
                             <label>Choose File</label>
-                            <input type="file" id="docFile" style="padding: 8px 12px;" required>
+                            <input type="file" id="docFile" aria-describedby="docFileLimit" style="padding: 8px 12px;" required>
+                            <small id="docFileLimit">Maximum file size: 10 MB.</small>
                         </div>
                     </div>
 

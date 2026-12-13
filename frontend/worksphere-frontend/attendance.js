@@ -1,16 +1,16 @@
-let currentActiveAttendanceId = null;
+const activeShifts = new Map();
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    if (!await workspaceAccess) return;
     loadEmployees();
     loadAttendance();
 });
 
 async function loadEmployees() {
     try {
-        const response = await fetchWithAuth('/employees');
+        const response = await fetchWithAuth('/employees/options');
         if (!response) return;
-        const data = await response.json();
-        const employees = Array.isArray(data) ? data : (data.content || []);
+        const employees = await response.json();
         const select = document.getElementById('attEmployeeSelect');
         employees.forEach(emp => {
             const opt = document.createElement('option');
@@ -35,7 +35,7 @@ async function loadAttendance() {
 
         const records = await response.json();
         tbody.innerHTML = '';
-        currentActiveAttendanceId = null;
+        activeShifts.clear();
 
         if (records.length === 0) {
             tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:30px;color:var(--text-muted)">No attendance records found.</td></tr>';
@@ -43,11 +43,12 @@ async function loadAttendance() {
         }
 
         // Sort descending by work date
-        records.sort((a, b) => new Date(b.workDate) - new Date(a.workDate));
+        records.sort((a, b) => (b.workDate + b.checkIn).localeCompare(a.workDate + a.checkIn));
 
         records.forEach(att => {
-            if (att.checkOut === null) {
-                currentActiveAttendanceId = att.id;
+            const employeeId = att.employee?.id;
+            if (att.checkOut === null && employeeId != null && !activeShifts.has(String(employeeId))) {
+                activeShifts.set(String(employeeId), att.id);
             }
 
             const empName = att.employee
@@ -63,7 +64,7 @@ async function loadAttendance() {
             const tr = document.createElement('tr');
             tr.innerHTML = `
                 <td><strong>${att.workDate}</strong></td>
-                <td>${empName}</td>
+                <td>${escapeText(empName)}</td>
                 <td>${att.checkIn || '–'}</td>
                 <td>${att.checkOut || activeShift}</td>
                 <td><span class="badge ${statusClass}">${att.status}</span></td>
@@ -107,14 +108,16 @@ async function clockOut() {
     const errorDiv = document.getElementById('attError');
     errorDiv.style.display = 'none';
 
-    if (!currentActiveAttendanceId) {
-        errorDiv.textContent = "No active shift found. Please clock in first.";
+    const employeeId = document.getElementById('attEmployeeSelect').value;
+    const attendanceId = activeShifts.get(employeeId);
+    if (!attendanceId) {
+        errorDiv.textContent = "Select an employee with an active shift.";
         errorDiv.style.display = 'block';
         return;
     }
 
     try {
-        const response = await fetchWithAuth(`/attendances/clock-out/${currentActiveAttendanceId}`, { method: 'POST' });
+        const response = await fetchWithAuth(`/attendances/clock-out/${attendanceId}`, { method: 'POST' });
         if (!response) return;
 
         if (!response.ok) {
@@ -123,7 +126,7 @@ async function clockOut() {
         }
 
         showToast('Successfully clocked out!', 'success');
-        currentActiveAttendanceId = null;
+        activeShifts.delete(employeeId);
         loadAttendance();
     } catch (err) {
         errorDiv.textContent = err.message;

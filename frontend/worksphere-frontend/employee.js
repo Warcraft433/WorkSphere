@@ -1,4 +1,5 @@
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    if (!await workspaceAccess) return;
     loadEmployees();
 
     const addForm = document.getElementById('addEmployeeForm');
@@ -49,7 +50,7 @@ async function loadEmployees() {
                 <td>${emp.hireDate || 'N/A'}</td>
                 <td>
                     <button class="action-btn edit-btn" onclick="editEmployee(${emp.id})"><i class="fa-solid fa-pen"></i></button>
-                    <button class="action-btn delete-btn" onclick="deleteEmployee(${emp.id})"><i class="fa-solid fa-trash"></i></button>
+                    ${['ADMIN', 'SUB_ADMIN'].includes(getCurrentRole()) ? `<button class="action-btn delete-btn" onclick="deleteEmployee(${emp.id})"><i class="fa-solid fa-trash"></i></button>` : ''}
                 </td>
             `;
             tbody.appendChild(tr);

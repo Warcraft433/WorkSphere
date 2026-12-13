@@ -8,10 +8,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import java.util.List;
+import java.util.Base64;
+import java.security.SecureRandom;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
 public class UserService {
+    private static final SecureRandom RANDOM = new SecureRandom();
     private final UserRepository repository;
     private final EmployeeRepository employeeRepository;
     private final PasswordEncoder passwordEncoder;
@@ -56,50 +60,37 @@ public class UserService {
         return repository.save(user);
     }
 
-    /**
-     * Enables employee login using their hire date as the initial password.
-     */
-    public User enableEmployeeLogin(Long employeeId) {
-        Employee emp = employeeRepository.findById(employeeId)
-            .orElseThrow(() -> new IllegalArgumentException("Employee not found"));
-
-        // Check if account already exists for this employee
-        User existing = repository.findAll().stream()
-            .filter(u -> u.getEmployee() != null && u.getEmployee().getId().equals(employeeId))
-            .findFirst().orElse(null);
-
-        String tempPassword = emp.getHireDate() != null
-            ? emp.getHireDate().toString()  // e.g. "2024-03-15"
-            : "changeme123";
-
-        if (existing != null) {
-            existing.setStatus(true);
-            existing.setMustChangePassword(true);
-            existing.setPassword(passwordEncoder.encode(tempPassword));
-            return repository.save(existing);
+    @Transactional
+    public EmployeeLogin enableEmployeeLogin(Long employeeId) {
+        Employee employee = employeeRepository.findForUpdate(employeeId)
+                .orElseThrow(() -> new IllegalArgumentException("Employee not found"));
+        User user = repository.findByEmployeeId(employeeId);
+        if (user == null) {
+            user = new User();
+            user.setEmployee(employee);
+            String username = "EMP" + String.format("%03d", employeeId);
+            user.setUsername(repository.findByUsername(username) == null ? username : employee.getEmail());
+            user.setRole(User.Role.EMPLOYEE);
+        } else if (user.getRole() != User.Role.EMPLOYEE) {
+            throw new IllegalArgumentException("This employee record is linked to a staff account.");
         }
 
-        // Use employee ID as username (e.g. "EMP001")
-        String empUsername = "EMP" + String.format("%03d", empId(emp));
-        if (repository.findByUsername(empUsername) != null) {
-            empUsername = emp.getEmail(); // fallback to email
-        }
-
-        User user = new User();
-        user.setEmployee(emp);
-        user.setUsername(empUsername);
-        user.setPassword(passwordEncoder.encode(tempPassword));
-        user.setRole(User.Role.EMPLOYEE);
+        byte[] random = new byte[18];
+        RANDOM.nextBytes(random);
+        String temporaryPassword = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
         user.setStatus(true);
         user.setMustChangePassword(true);
-        return repository.save(user);
+        user.setPassword(passwordEncoder.encode(temporaryPassword));
+        User saved = repository.save(user);
+        return new EmployeeLogin(saved.getId(), saved.getUsername(), temporaryPassword);
     }
 
-    private Long empId(Employee emp) {
-        return emp.getId();
-    }
+    public record EmployeeLogin(Long id, String username, String temporaryPassword) {}
 
     public void changePassword(String username, String currentPassword, String newPassword) {
+        if (currentPassword == null || newPassword == null || newPassword.length() < 6) {
+            throw new IllegalArgumentException("Enter your current password and a new password of at least 6 characters.");
+        }
         User user = repository.findByUsername(username);
         if (user == null) {
             throw new IllegalArgumentException("User not found");

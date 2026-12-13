@@ -5,8 +5,13 @@ import com.worksphere.backend.dto.PasswordChangeDto;
 import com.worksphere.backend.dto.UpdateModulesDto;
 import com.worksphere.backend.entity.User;
 import com.worksphere.backend.service.UserService;
+import com.worksphere.backend.security.WorkSpherePrincipal;
+import com.worksphere.backend.security.JwtAuthenticationFilter;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
@@ -94,12 +99,7 @@ public class UserController {
     @PostMapping("/enable-employee/{employeeId}")
     public ResponseEntity<?> enableEmployeeLogin(@PathVariable Long employeeId) {
         try {
-            User user = service.enableEmployeeLogin(employeeId);
-            Map<String, Object> result = new HashMap<>();
-            result.put("id", user.getId());
-            result.put("username", user.getUsername());
-            result.put("message", "Employee login enabled. Initial password is the hire date (YYYY-MM-DD). Employee must change password on first login.");
-            return ResponseEntity.ok(result);
+            return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.enableEmployeeLogin(employeeId));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
         }
@@ -107,6 +107,15 @@ public class UserController {
 
     @DeleteMapping("/{id}")
     public void delete(@PathVariable Long id) { service.deleteById(id); }
+
+    @GetMapping("/me/access")
+    public AccountAccess getAccess(@AuthenticationPrincipal WorkSpherePrincipal principal, HttpServletRequest request) {
+        boolean passwordChangeRequired = principal.isPasswordChangeRequired()
+                || Boolean.TRUE.equals(request.getAttribute(JwtAuthenticationFilter.PASSWORD_CHANGE_REQUIRED));
+        return new AccountAccess(passwordChangeRequired ? List.of() : principal.getModules(), passwordChangeRequired);
+    }
+
+    public record AccountAccess(List<String> modules, boolean passwordChangeRequired) {}
 
     @PutMapping("/me/password")
     public ResponseEntity<?> updatePassword(@RequestBody PasswordChangeDto dto) {

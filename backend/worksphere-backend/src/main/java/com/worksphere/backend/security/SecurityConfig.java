@@ -1,9 +1,16 @@
 package com.worksphere.backend.security;
 
+import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.authorization.AuthorizationManager;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
@@ -40,26 +47,58 @@ public class SecurityConfig {
             .csrf(AbstractHttpConfigurer::disable)
             .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
             .authorizeHttpRequests(auth -> auth
+                // These dispatches continue a request that has already passed the filter chain.
+                .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                 // Public endpoints
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/api/public/**").permitAll()
                 .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
                 .requestMatchers("/h2-console/**").permitAll()
 
-                // Admin-only endpoints
-                .requestMatchers("/api/users/**").hasAnyRole("ADMIN")
-                .requestMatchers(HttpMethod.DELETE, "/api/employees/**").hasAnyRole("ADMIN", "SUB_ADMIN")
-                .requestMatchers(HttpMethod.DELETE, "/api/departments/**").hasAnyRole("ADMIN")
-                .requestMatchers(HttpMethod.DELETE, "/api/payrolls/**").hasAnyRole("ADMIN")
-
-                // All other requests need authentication
+                .requestMatchers(HttpMethod.PUT, "/api/users/me/password").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/users/me/access").authenticated()
+                .requestMatchers("/api/users/**").access(moduleAccess("ROLE_ADMIN", null))
+                .requestMatchers(HttpMethod.DELETE, "/api/employees/**").access(moduleAccess("ROLE_ADMIN,ROLE_SUB_ADMIN", "Employees"))
+                .requestMatchers(HttpMethod.DELETE, "/api/departments/**", "/api/payrolls/**")
+                    .access(moduleAccess("ROLE_ADMIN", null))
+                .requestMatchers(HttpMethod.GET, "/api/employees/options")
+                    .access(moduleAccess(null, "Employees,Attendance,Leaves,Payroll,Documents"))
+                .requestMatchers("/api/employees/**").access(moduleAccess(null, "Employees"))
+                .requestMatchers("/api/designations/**", "/api/departments/**").access(moduleAccess(null, "Departments"))
+                .requestMatchers("/api/dashboard/**").access(moduleAccess(null, "Dashboard"))
+                .requestMatchers("/api/attendances/**").access(moduleAccess(null, "Attendance"))
+                .requestMatchers(HttpMethod.PUT, "/api/leaverequests/**").access(moduleAccess("ROLE_ADMIN,ROLE_HR,ROLE_SUB_ADMIN", "Leaves"))
+                .requestMatchers(HttpMethod.DELETE, "/api/leaverequests/**").access(moduleAccess("ROLE_ADMIN,ROLE_HR,ROLE_SUB_ADMIN", "Leaves"))
+                .requestMatchers("/api/leaverequests/**").access(moduleAccess(null, "Leaves"))
+                .requestMatchers("/api/payrolls/**").access(moduleAccess(null, "Payroll"))
+                .requestMatchers("/api/reports/**").access(moduleAccess(null, "Reports"))
+                .requestMatchers("/api/documents/**").access(moduleAccess(null, "Documents"))
                 .anyRequest().authenticated()
             )
+            .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authenticationProvider(authenticationProvider())
             .addFilterBefore(jwtAuthFilter, UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
+    }
+
+    private AuthorizationManager<RequestAuthorizationContext> moduleAccess(String roles, String modules) {
+        List<String> allowedRoles = roles == null ? List.of() : List.of(roles.split(","));
+        List<String> allowedModules = modules == null ? List.of() : List.of(modules.split(","));
+        return (authentication, context) -> {
+            var auth = authentication.get();
+            if (!(auth.getPrincipal() instanceof WorkSpherePrincipal principal)
+                    || principal.isPasswordChangeRequired()
+                    || Boolean.TRUE.equals(context.getRequest().getAttribute(JwtAuthenticationFilter.PASSWORD_CHANGE_REQUIRED))) {
+                return new AuthorizationDecision(false);
+            }
+            boolean hasRole = allowedRoles.isEmpty() || auth.getAuthorities().stream()
+                    .anyMatch(authority -> allowedRoles.contains(authority.getAuthority()));
+            boolean hasModule = allowedModules.isEmpty() || principal.getModules().stream()
+                    .anyMatch(allowedModules::contains);
+            return new AuthorizationDecision(hasRole && hasModule);
+        };
     }
 
     @Bean
@@ -85,6 +124,7 @@ public class SecurityConfig {
         configuration.setAllowedOrigins(List.of("*"));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS", "PATCH"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        configuration.setExposedHeaders(List.of(HttpHeaders.CONTENT_DISPOSITION));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

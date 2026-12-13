@@ -1,6 +1,7 @@
 let employeeDataStore = {}; // Map of ID to Salary
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    if (!await workspaceAccess) return;
     loadPayroll();
     loadEmployeesForPayroll();
 
@@ -103,11 +104,10 @@ function updateSummaryCards(payrolls, totalNet = 0, totalBasic = 0, totalDeducti
 async function loadEmployeesForPayroll() {
 
     try {
-        const response = await fetchWithAuth('/employees');
+        const response = await fetchWithAuth('/employees/options');
         if (!response) return;
         
-        const data = await response.json();
-        const employees = Array.isArray(data) ? data : (data.content || []);
+        const employees = await response.json();
         const select = document.getElementById('payrollEmployee');
         
         employees.forEach(emp => {

@@ -1,13 +1,14 @@
 package com.worksphere.backend.service;
 
 import com.worksphere.backend.entity.Employee;
-import com.worksphere.backend.entity.User;
+import com.worksphere.backend.security.WorkSpherePrincipal;
+import org.springframework.data.domain.Sort;
 import com.worksphere.backend.repository.UserRepository;
 import com.worksphere.backend.repository.EmployeeRepository;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import java.util.List;
@@ -17,33 +18,36 @@ import java.util.List;
 public class EmployeeService {
     private final EmployeeRepository repository;
     private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
     private final ActivityLogService activityLogService;
+
+    public List<EmployeeOption> getOptions(WorkSpherePrincipal principal) {
+        if (principal.isEmployee()) {
+            Employee employee = principal.getEmployeeId() == null ? null
+                    : repository.findById(principal.getEmployeeId()).orElse(null);
+            return employee == null ? List.of() : List.of(option(employee, false));
+        }
+        boolean includeSalary = principal.getModules().contains("Payroll");
+        return repository.findAll(Sort.by("firstName", "lastName", "id")).stream()
+                .map(employee -> option(employee, includeSalary)).toList();
+    }
+
+    public record EmployeeOption(Long id, String firstName, String lastName, Double salary) {}
+
+    private EmployeeOption option(Employee employee, boolean includeSalary) {
+        return new EmployeeOption(employee.getId(), employee.getFirstName(), employee.getLastName(),
+                includeSalary ? employee.getSalary() : null);
+    }
 
     public Page<Employee> findAll(Pageable pageable) { return repository.findAll(pageable); }
     public List<Employee> findAll() { return repository.findAll(); }
     public Employee findById(Long id) { return repository.findById(id).orElse(null); }
 
+    @Transactional
     public Employee save(Employee entity) {
         boolean isNew = entity.getId() == null;
         Employee saved = repository.save(entity);
 
         if (isNew) {
-            // Only create user account if one doesn't already exist for this employee
-            boolean userExists = userRepository.findAll().stream()
-                .anyMatch(u -> u.getEmployee() != null && u.getEmployee().getId().equals(saved.getId()));
-
-            if (!userExists) {
-                User user = new User();
-                user.setUsername(saved.getEmail());
-                user.setPassword(passwordEncoder.encode("password123"));
-                user.setRole(User.Role.EMPLOYEE);
-                user.setStatus(true);
-                user.setMustChangePassword(false);
-                user.setEmployee(saved);
-                userRepository.save(user);
-            }
-
             // Log the activity
             String actor = "system";
             try {
@@ -63,6 +67,7 @@ public class EmployeeService {
         return saved;
     }
 
+    @Transactional
     public void deleteById(Long id) {
         Employee emp = repository.findById(id).orElse(null);
         if (emp != null) {
@@ -77,6 +82,11 @@ public class EmployeeService {
                 actor,
                 id
             );
+        }
+        var account = userRepository.findByEmployeeId(id);
+        if (account != null) {
+            userRepository.delete(account);
+            userRepository.flush();
         }
         repository.deleteById(id);
     }
