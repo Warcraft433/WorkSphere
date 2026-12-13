@@ -25,7 +25,7 @@ Create an employee record before enabling its login from **User Management**. En
 
 ## Documents and CSV exports
 
-- **Documents** accepts multipart uploads up to 10 MB. It stores files on disk under generated names and saves the employee link, original filename, uploader, document type, and upload time in the database. The API supports authenticated downloads and deletion.
+- **Documents** accepts multipart uploads up to 10 MB. It saves the employee link, original filename, uploader, document type, and upload time. The PostgreSQL profile stores the file itself in a separate database table. The local demo stores files on disk under generated names. The API supports authenticated downloads and deletion.
 - **Reports** exports employee records through `GET /api/reports/employees/export`. OpenCSV writes UTF-8 rows to the response while the database is read in batches of 500. Spreadsheet formula prefixes in text fields are escaped.
 
 ## Run locally
@@ -45,4 +45,16 @@ Run the backend tests from `backend/worksphere-backend` with `mvn test`.
 
 Set `WORKSPHERE_ADMIN_PASSWORD` before the first startup against an empty database to choose the seeded admin password. Set `JWT_SECRET` to a shared random secret of at least 32 bytes if tokens must survive a restart or work across backend instances. The backend generates a signing key in memory when this value is absent.
 
-For persistent data, configure a persistent database and mount a persistent directory at the path set by `WORKSPHERE_DOCUMENTS_DIRECTORY`. Its default is `uploads/` relative to the backend working directory. For a hosted frontend, set its backend URL in `frontend/worksphere-frontend/script.js` and configure the allowed frontend origin in `SecurityConfig.java`.
+To use PostgreSQL, set these environment variables on the **backend** service.
+
+| Variable | Value |
+| --- | --- |
+| `SPRING_PROFILES_ACTIVE` | `postgres` |
+| `WORKSPHERE_DB_JDBC_URL` | JDBC URL such as `jdbc:postgresql://host:5432/database?sslmode=verify-full` |
+| `WORKSPHERE_DB_USER` | Database role used by the API |
+| `WORKSPHERE_DB_PASSWORD` | Password for that database role |
+| `WORKSPHERE_ADMIN_PASSWORD` | Initial WorkSphere admin password, used on the first start against an empty database |
+
+The PostgreSQL profile stores business records and document files together. Switching databases starts with the records in the configured PostgreSQL database. Data in the local H2 demo is separate.
+
+For a hosted frontend, set its backend URL in `frontend/worksphere-frontend/script.js` and configure the allowed frontend origin in `SecurityConfig.java`.

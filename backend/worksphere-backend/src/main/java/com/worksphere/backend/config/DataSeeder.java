@@ -54,6 +54,5 @@ public class DataSeeder implements CommandLineRunner {
         }
 
         System.out.println("[WorkSphere] Startup complete. No sample employees or payroll were auto-generated.");
-        System.out.println("[WorkSphere] Note: Using H2 in-memory database — data resets on restart (by design for portfolio demo).");
     }
 }

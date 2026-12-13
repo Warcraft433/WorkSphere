@@ -1,14 +1,17 @@
 package com.worksphere.backend.service;
 
 import com.worksphere.backend.entity.Document;
+import com.worksphere.backend.entity.DocumentContent;
 import com.worksphere.backend.dto.EmployeeName;
 import com.worksphere.backend.entity.Employee;
 import com.worksphere.backend.repository.DocumentRepository;
+import com.worksphere.backend.repository.DocumentContentRepository;
 import com.worksphere.backend.repository.EmployeeRepository;
 import com.worksphere.backend.repository.UserRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -34,13 +37,19 @@ public class DocumentService {
     private final DocumentRepository repository;
     private final EmployeeRepository employeeRepository;
     private final UserRepository userRepository;
+    private final DocumentContentRepository contentRepository;
+    private final boolean storeInDatabase;
     private final Path uploadDir;
 
     public DocumentService(DocumentRepository repository, EmployeeRepository employeeRepository,
-                           UserRepository userRepository, @Value("${worksphere.documents.directory:uploads}") String directory) {
+                           UserRepository userRepository, DocumentContentRepository contentRepository,
+                           @Value("${worksphere.documents.directory:uploads}") String directory,
+                           @Value("${worksphere.documents.store-in-database:false}") boolean storeInDatabase) {
         this.repository = repository;
         this.employeeRepository = employeeRepository;
         this.userRepository = userRepository;
+        this.contentRepository = contentRepository;
+        this.storeInDatabase = storeInDatabase;
         this.uploadDir = Path.of(directory).toAbsolutePath().normalize();
     }
 
@@ -69,6 +78,23 @@ public class DocumentService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a file with a valid name of up to 255 characters.");
         }
 
+        Document document = new Document();
+        document.setEmployee(employee);
+        document.setDocType(metadata.docType().trim());
+        document.setFileName(fileName);
+        document.setUploadedBy(userRepository.findByUsername(username));
+        document.setUploadedOn(LocalDateTime.now());
+        if (storeInDatabase) {
+            Document saved = repository.save(document);
+            contentRepository.save(new DocumentContent(saved, file.getBytes()));
+            return summary(saved);
+        }
+
+        document.setFilePath(storeOnDisk(file));
+        return summary(repository.save(document));
+    }
+
+    private String storeOnDisk(MultipartFile file) throws IOException {
         Files.createDirectories(uploadDir);
         Path target = Files.createTempFile(uploadDir, "document-", ".bin");
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -82,19 +108,17 @@ public class DocumentService {
         try (InputStream stream = file.getInputStream()) {
             Files.copy(stream, target, StandardCopyOption.REPLACE_EXISTING);
         }
-
-        Document document = new Document();
-        document.setEmployee(employee);
-        document.setDocType(metadata.docType().trim());
-        document.setFileName(fileName);
-        document.setFilePath(target.getFileName().toString());
-        document.setUploadedBy(userRepository.findByUsername(username));
-        document.setUploadedOn(LocalDateTime.now());
-        return summary(repository.save(document));
+        return target.getFileName().toString();
     }
 
+    @Transactional(readOnly = true)
     public DocumentDownload download(Long id) {
         Document document = requireDocument(id);
+        if (document.getFilePath() == null) {
+            DocumentContent content = contentRepository.findById(id)
+                    .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "The document file is unavailable."));
+            return new DocumentDownload(displayName(document), new ByteArrayResource(content.getFileBytes()));
+        }
         Path path = storedPath(document.getFilePath());
         if (path == null || !Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "The document file is unavailable.");
@@ -106,6 +130,9 @@ public class DocumentService {
     public void deleteById(Long id) {
         Document document = requireDocument(id);
         Path path = storedPath(document.getFilePath());
+        if (document.getFilePath() == null) {
+            contentRepository.deleteContent(id);
+        }
         repository.delete(document);
         if (path != null) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
