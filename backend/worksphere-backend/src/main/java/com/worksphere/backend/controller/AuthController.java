@@ -12,6 +12,10 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.beans.factory.annotation.Value;
+import jakarta.annotation.PostConstruct;
+import com.worksphere.backend.security.DemoWorkspace;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -22,8 +26,21 @@ public class AuthController {
     private final AuthenticationManager authenticationManager;
     private final JwtUtils jwtUtils;
 
+    private final PasswordEncoder encoder;
+    @Value("${worksphere.isolated-demo:false}")
+    private boolean isolatedDemo;
+    private String demoHash;
+
+    @PostConstruct
+    void seedDemo() {
+        if (isolatedDemo) demoHash = encoder.encode("admin123");
+    }
+
     @PostMapping("/login")
     public AuthResponse login(@RequestBody AuthRequest request) {
+        if (isolatedDemo && "admin".equals(request.username()) && encoder.matches(request.password(), demoHash)) {
+            return new AuthResponse(jwtUtils.generateDemoToken(), DemoWorkspace.MODULES, false);
+        }
         Authentication authentication;
         try {
             authentication = authenticationManager.authenticate(

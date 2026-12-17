@@ -41,6 +41,10 @@ public class JwtUtils {
         return createToken(claims, userDetails.getUsername());
     }
 
+    public String generateDemoToken() {
+        return createToken(Map.of("demo", true, "roles", java.util.List.of("ROLE_DEMO")), "portfolio-demo");
+    }
+
     private String createToken(Map<String, Object> claims, String subject) {
         return Jwts.builder()
                 .setClaims(claims)

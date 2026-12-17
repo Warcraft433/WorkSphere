@@ -103,6 +103,11 @@ a { text-decoration: none; }
     background: var(--card-bg);
 }
 
+.demo-session .action-btn,
+.demo-session [onclick="openAddEmployeeModal()"],
+.demo-session [onclick="openDeptModal()"],
+.demo-session #passwordForm { display: none; }
+
 .demo-credentials {
     background: var(--secondary-color);
     border: 1px solid var(--border-color);

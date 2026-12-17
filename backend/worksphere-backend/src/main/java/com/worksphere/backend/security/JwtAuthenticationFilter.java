@@ -36,6 +36,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
             try {
                 Claims claims = jwtUtils.parseToken(authHeader.substring(7));
+                // A signed demo session must never resolve to a real database account.
+                if (Boolean.TRUE.equals(claims.get("demo"))) {
+                    DemoWorkspace.respond(request, response);
+                    return;
+                }
                 UserDetails user = userDetailsService.loadUserByUsername(claims.getSubject());
                 if (user.isEnabled()) {
                     request.setAttribute(PASSWORD_CHANGE_REQUIRED, claims.get("passwordChangeRequired", Boolean.class));

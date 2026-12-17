@@ -141,6 +141,13 @@ async function loadWorkspaceAccess() {
         const response = await fetchWithAuth('/users/me/access');
         if (!response?.ok) return null;
         const access = await response.json();
+        if (getCurrentRole() === 'DEMO') {
+            document.body.classList.add('demo-session');
+            const note = document.createElement('p');
+            note.textContent = 'Read-only demo with sample employees and departments.';
+            note.className = 'demo-credentials';
+            document.querySelector('.content-area')?.prepend(note);
+        }
         const visiblePages = new Set(['settings.html']);
         if (!access.passwordChangeRequired) {
             access.modules.forEach(module => visiblePages.add(modulePages[module]));
