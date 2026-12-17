@@ -36,28 +36,21 @@ public class DataSeeder implements CommandLineRunner {
             admin.setStatus(true);
             admin.setMustChangePassword(false);
             userRepository.save(admin);
-            System.out.println("[WorkSphere] Default Admin account created. Login: admin / admin123");
         }
 
-        // 2. Create core departments if none exist
-        if (departmentRepository.count() == 0) {
-            String[][] departments = {
-                {"Engineering",     "San Francisco"},
-                {"Human Resources", "New York"},
-                {"Sales",           "Chicago"},
-                {"Finance",         "Boston"},
-                {"Marketing",       "Los Angeles"}
-            };
-            for (String[] d : departments) {
-                Department dept = new Department();
-                dept.setName(d[0]);
-                dept.setLocation(d[1]);
-                departmentRepository.save(dept);
-            }
-            System.out.println("[WorkSphere] Core departments created.");
+        String[][] departments = {
+            {"Engineering",     "San Francisco"},
+            {"Human Resources", "New York"},
+            {"Sales",           "Chicago"},
+            {"Finance",         "Boston"},
+            {"Marketing",       "Los Angeles"}
+        };
+        for (String[] d : departments) {
+            if (departmentRepository.existsByNameIgnoreCase(d[0])) continue;
+            Department dept = new Department();
+            dept.setName(d[0]);
+            dept.setLocation(d[1]);
+            departmentRepository.save(dept);
         }
-
-        System.out.println("[WorkSphere] Startup complete. No sample employees or payroll were auto-generated.");
-        System.out.println("[WorkSphere] Note: Using H2 in-memory database — data resets on restart (by design for portfolio demo).");
     }
 }

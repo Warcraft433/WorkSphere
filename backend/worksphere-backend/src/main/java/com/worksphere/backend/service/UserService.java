@@ -19,15 +19,25 @@ public class UserService {
     public List<User> findAll() { return repository.findAll(); }
     public User findById(Long id) { return repository.findById(id).orElse(null); }
 
+    private void requireMutable(User user) {
+        if ("admin".equalsIgnoreCase(user.getUsername())) {
+            throw new IllegalArgumentException("Demo admin account cannot be modified");
+        }
+    }
+
     public User save(User entity) {
-        // If this is a new user with a plain (not encoded) password, encode it
+        requireMutable(entity);
+        if (entity.getId() != null) repository.findById(entity.getId()).ifPresent(this::requireMutable);
         if (entity.getId() == null && entity.getPassword() != null && !entity.getPassword().startsWith("$2a$")) {
             entity.setPassword(passwordEncoder.encode(entity.getPassword()));
         }
         return repository.save(entity);
     }
 
-    public void deleteById(Long id) { repository.deleteById(id); }
+    public void deleteById(Long id) {
+        repository.findById(id).ifPresent(this::requireMutable);
+        repository.deleteById(id);
+    }
 
     /**
      * Creates a SUB_ADMIN account. Only ADMIN should call this.
@@ -52,6 +62,7 @@ public class UserService {
     public User updateAllowedModules(Long userId, String modules) {
         User user = repository.findById(userId)
             .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        requireMutable(user);
         user.setAllowedModules(modules);
         return repository.save(user);
     }
@@ -73,6 +84,7 @@ public class UserService {
             : "changeme123";
 
         if (existing != null) {
+            requireMutable(existing);
             existing.setStatus(true);
             existing.setMustChangePassword(true);
             existing.setPassword(passwordEncoder.encode(tempPassword));
@@ -104,6 +116,7 @@ public class UserService {
         if (user == null) {
             throw new IllegalArgumentException("User not found");
         }
+        requireMutable(user);
         if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
             throw new IllegalArgumentException("Incorrect current password");
         }
@@ -115,6 +128,7 @@ public class UserService {
     public User toggleStatus(Long id, boolean status) {
         User user = repository.findById(id)
             .orElseThrow(() -> new IllegalArgumentException("User not found"));
+        requireMutable(user);
         user.setStatus(status);
         return repository.save(user);
     }

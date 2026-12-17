@@ -103,6 +103,41 @@ a { text-decoration: none; }
     background: var(--card-bg);
 }
 
+.demo-credentials {
+    background: var(--secondary-color);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 1rem;
+    margin-bottom: 1.25rem;
+    font-size: .875rem;
+}
+
+.demo-credentials div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .35rem 1rem;
+    margin: .5rem 0 .75rem;
+    font-size: .8rem;
+}
+
+.demo-credentials button {
+    width: 100%;
+    padding: .65rem;
+    border-radius: 8px;
+    border: 1px solid var(--primary-color);
+    background: var(--card-bg);
+    color: var(--text-main);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.demo-credentials button:hover { background: var(--primary-hover); color: white; }
+
+@media (max-width: 540px) {
+    .login-form-section { padding: 1.25rem; }
+    .login-options { flex-wrap: wrap; gap: .5rem; }
+}
+
 .login-header h2 {
     color: var(--primary-color);
     font-size: 1.5rem;
