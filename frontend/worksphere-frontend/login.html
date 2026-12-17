@@ -22,6 +22,18 @@
                 <p>Sign in to your account to continue</p>
             </div>
             <div id="loginError" class="error-msg" style="display:none"></div>
+            <aside class="demo-credentials">
+                <strong>Demo Credentials</strong>
+                <div>
+                    <span>Username <code>admin</code></span>
+                    <span>Password <code>admin123</code></span>
+                </div>
+                <button type="button" onclick="
+                    document.getElementById('username').value = 'admin';
+                    document.getElementById('password').value = 'admin123';
+                    document.getElementById('loginError').style.display = 'none';
+                ">Fill Demo Credentials</button>
+            </aside>
             <form id="loginForm" onsubmit="handleLogin(event)">
                 <div class="input-group">
                     <i class="fa-regular fa-user"></i>

@@ -35,22 +35,19 @@ public class DataSeeder implements CommandLineRunner {
             System.out.println("[WorkSphere] Admin account created.");
         }
 
-        // 2. Create core departments if none exist
-        if (departmentRepository.count() == 0) {
-            String[][] departments = {
-                {"Engineering",     "San Francisco"},
-                {"Human Resources", "New York"},
-                {"Sales",           "Chicago"},
-                {"Finance",         "Boston"},
-                {"Marketing",       "Los Angeles"}
-            };
-            for (String[] d : departments) {
-                Department dept = new Department();
-                dept.setName(d[0]);
-                dept.setLocation(d[1]);
-                departmentRepository.save(dept);
-            }
-            System.out.println("[WorkSphere] Core departments created.");
+        String[][] departments = {
+            {"Engineering",     "San Francisco"},
+            {"Human Resources", "New York"},
+            {"Sales",           "Chicago"},
+            {"Finance",         "Boston"},
+            {"Marketing",       "Los Angeles"}
+        };
+        for (String[] d : departments) {
+            if (departmentRepository.existsByNameIgnoreCase(d[0])) continue;
+            Department dept = new Department();
+            dept.setName(d[0]);
+            dept.setLocation(d[1]);
+            departmentRepository.save(dept);
         }
 
         System.out.println("[WorkSphere] Startup complete. No sample employees or payroll were auto-generated.");
